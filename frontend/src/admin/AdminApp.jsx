@@ -1,8 +1,9 @@
-import { BarChart3, Boxes, ClipboardList, ExternalLink, FolderTree, LayoutGrid, LogOut, Menu, Package, Settings, Sparkles, Users, X } from 'lucide-react'
+import { BarChart3, Boxes, ClipboardList, ExternalLink, FolderTree, KeyRound, LayoutGrid, LogOut, Menu, Package, Settings, Sparkles, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Toasts } from '../components/ui'
 import { useApp } from '../context/AppContext'
+import AccountPage from './AccountPage'
 import Categories from './Categories'
 import CustomOrders from './CustomOrders'
 import Customers from './Customers'
@@ -16,6 +17,7 @@ import { LOGO_FULL, LOGO_BADGE } from '../lib/brand'
 const LINKS = [
   ['/admin', 'Overview', BarChart3, true], ['/admin/orders', 'Orders', ClipboardList], ['/admin/custom', 'Custom orders', Sparkles], ['/admin/products', 'Products', Package],
   ['/admin/categories', 'Categories', FolderTree], ['/admin/inventory', 'Inventory', Boxes], ['/admin/customers', 'Customers', Users], ['/admin/settings', 'Store settings', Settings],
+  ['/admin/account', 'Sign-in details', KeyRound],
 ]
 
 export default function AdminApp() {
@@ -61,6 +63,7 @@ export default function AdminApp() {
           <Route path="inventory" element={<Inventory />} />
           <Route path="customers" element={<Customers />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="account" element={<AccountPage />} />
         </Routes>
       </main>
       <Toasts />

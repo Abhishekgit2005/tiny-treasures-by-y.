@@ -35,6 +35,8 @@ class User(TimestampedDocument):
     phone: str | None = None
     addresses: list[Address] = Field(default_factory=list)
     is_active: bool = True
+    # Bumped when the owner changes email/password: every older sign-in token stops working.
+    token_epoch: int = 0
 
     class Settings:
         name = "users"

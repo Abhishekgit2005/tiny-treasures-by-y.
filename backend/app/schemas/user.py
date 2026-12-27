@@ -1,7 +1,7 @@
 import re
 
 from beanie import PydanticObjectId
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.models.user import Role
 from app.schemas.common import ORMModel
@@ -47,6 +47,24 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+
+
+class AdminCredentialsIn(BaseModel):
+    """Owner changes their own sign-in email and/or password. The current password is always required."""
+    current_password: str = Field(min_length=1, max_length=128)
+    new_email: EmailStr | None = None
+    new_password: str | None = None
+
+    @field_validator("new_password")
+    @classmethod
+    def _pw(cls, v: str | None) -> str | None:
+        return validate_password_strength(v) if v else None
+
+    @model_validator(mode="after")
+    def _something_to_change(self):
+        if not self.new_email and not self.new_password:
+            raise ValueError("Enter a new email, a new password, or both")
+        return self
 
 
 class AddressIn(BaseModel):

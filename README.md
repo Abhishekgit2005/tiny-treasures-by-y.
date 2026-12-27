@@ -42,6 +42,8 @@ uvicorn app.main:app --reload --port 8000
 Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` before the first start. The single store-owner account is created
 once, at startup, and only if no admin exists. After that you can remove the password from `.env`.
 
+**Handing the shop to its owner.** `ADMIN_EMAIL` / `ADMIN_PASSWORD` are only read once, to create the owner when none exists. The owner then opens **Owner panel > Sign-in details** to choose their own email and password (the current password is required; all older sign-ins end immediately). Afterwards delete `ADMIN_PASSWORD` from `.env`. Passwords are stored hashed (Argon2), so nobody can read them back; if one is forgotten, delete the `role: admin` document in the `users` collection and restart with new `ADMIN_*` values.
+
 - Swagger UI: http://localhost:8000/docs  ·  ReDoc: http://localhost:8000/redoc
 
 ### 4. Frontend
@@ -71,7 +73,7 @@ so they need no database. Cloudinary's network calls are replaced in tests.
 ## API overview (all in Swagger)
 | Area | Endpoints |
 |---|---|
-| Auth | `POST /auth/register`, `/auth/login` (customers), `/auth/admin/login` (owner), `/auth/logout`, `GET /auth/me` |
+| Auth | `POST /auth/register`, `/auth/login` (customers), `/auth/admin/login` (owner), `/auth/logout`, `GET /auth/me`, `PUT /admin/credentials` (owner changes own email/password) |
 | Account | `GET/PATCH /account`, `POST /account/change-password`, `GET/POST /account/addresses`, `PUT/DELETE /account/addresses/{id}` |
 | Storefront | `GET /settings`, `/categories`, `/products` (`q`, `category`, `min_price`, `max_price`, `in_stock`, `featured`, `sort`, `page`), `/products/featured`, `/products/recent`, `/products/{slug}` |
 | Cart | `GET /cart`, `POST /cart/items`, `PATCH/DELETE /cart/items/{id}`, `DELETE /cart` |

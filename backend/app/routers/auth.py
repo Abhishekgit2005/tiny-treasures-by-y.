@@ -29,7 +29,7 @@ def _set_cookie(response: Response, token: str, max_age: int) -> None:
 
 
 def _issue(response: Response, user: User) -> TokenOut:
-    token, _, ttl = create_access_token(str(user.id), user.role.value)
+    token, _, ttl = create_access_token(str(user.id), user.role.value, user.token_epoch)
     _set_cookie(response, token, ttl)
     return TokenOut(access_token=token, expires_in=ttl, user=UserOut.model_validate(user))
 

@@ -431,6 +431,16 @@ on('GET', '/admin/customers', (_, { q }) => { adminU(); let l = db.users.filter(
 on('GET', '/admin/customers/([^/]+)', ([id]) => { adminU(); const u = db.users.find((x) => x.id === id && x.role === 'customer'); if (!u) throw notFound('Customer not found'); return { ...cRow(u), addresses: u.addresses, orders: db.orders.filter((o) => o.user_id === u.id).sort((a, b) => b.created_at.localeCompare(a.created_at)).map(oSum) } })
 // settings
 on('GET', '/admin/settings', () => { adminU(); return db.settings })
+on('PUT', '/admin/credentials', (_, { body: b }) => {
+  const u = adminU()
+  if (u.password !== b.current_password) throw bad('Current password is incorrect')
+  if (!b.new_email && !b.new_password) throw new HttpError(422, 'Enter a new email, a new password, or both')
+  if (b.new_password) strong(b.new_password)
+  if (b.new_email) { const e = String(b.new_email).trim().toLowerCase(); if (db.users.some((x) => x.email === e && x.id !== u.id)) throw new HttpError(409, 'That email is already used by another account'); u.email = e }
+  if (b.new_password) u.password = b.new_password
+  db.session = null
+  return { message: 'Sign-in details updated. Please sign in again.' }
+})
 on('PUT', '/admin/settings', (_, { body: b }) => {
   adminU(); if (!b.business_name || b.business_name.trim().length < 2) throw new HttpError(422, 'business_name: String should have at least 2 characters')
   if (b.delivery_charge < 0) throw new HttpError(422, 'delivery_charge: Input should be greater than or equal to 0')

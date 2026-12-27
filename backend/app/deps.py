@@ -51,6 +51,8 @@ async def get_current_user(payload: Annotated[dict, Depends(get_token_payload)])
     user = await User.get(uid)
     if user is None or not user.is_active:
         raise _unauthorized("Account not found or disabled")
+    if payload.get("ver", 0) != user.token_epoch:
+        raise _unauthorized("Your sign-in details were changed, please sign in again")
     return user
 
 

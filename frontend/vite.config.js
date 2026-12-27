@@ -8,6 +8,8 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       port: 5173,
+      host: true,          // reachable from Codespaces / containers
+      allowedHosts: true,  // dev only: accept forwarded hostnames
       // Same-origin in development: the browser talks to /api, Vite forwards to FastAPI,
       // so the HttpOnly auth cookie works without any cross-site cookie settings.
       proxy: { '/api': { target, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, '') } },

@@ -168,3 +168,70 @@ async def test_change_password_and_profile(customer, app):
     async with make_client(app) as c:
         assert (await c.post("/auth/login", json={"email": "asha@example.com", "password": "NewSecret123"})).status_code == 200
         assert (await c.post("/auth/login", json={"email": "asha@example.com", "password": "Secret123"})).status_code == 401
+
+
+# ------------------------------------------------------------ owner changes own sign-in details
+OWNER = {"email": "owner@tinytreasures-shop.com", "password": "OwnerPass123"}
+
+
+async def test_owner_changes_password_and_old_sessions_die(app, admin):
+    other_device = make_client(app)  # a second sign-in of the same owner (e.g. the developer)
+    assert (await other_device.post("/auth/admin/login", json=OWNER)).status_code == 200
+
+    r = await admin.put("/admin/credentials", json={"current_password": "OwnerPass123", "new_password": "BrandNew456"})
+    assert r.status_code == 200, r.text
+
+    # both existing sessions are finished
+    assert (await admin.get("/admin/dashboard")).status_code == 401
+    assert (await other_device.get("/admin/dashboard")).status_code == 401
+    # old password no longer works, new one does
+    fresh = make_client(app)
+    assert (await fresh.post("/auth/admin/login", json=OWNER)).status_code == 401
+    ok = await fresh.post("/auth/admin/login", json={"email": OWNER["email"], "password": "BrandNew456"})
+    assert ok.status_code == 200
+    assert (await fresh.get("/admin/dashboard")).status_code == 200
+    u = await User.find_one(User.email == OWNER["email"])
+    assert u.password_hash.startswith("$argon2id$") and "BrandNew456" not in u.password_hash
+
+
+async def test_owner_changes_email(app, admin):
+    r = await admin.put("/admin/credentials", json={"current_password": "OwnerPass123", "new_email": "Boss@Shop.example"})
+    assert r.status_code == 200
+    c = make_client(app)
+    assert (await c.post("/auth/admin/login", json=OWNER)).status_code == 401
+    assert (await c.post("/auth/admin/login", json={"email": "boss@shop.example", "password": "OwnerPass123"})).status_code == 200
+
+
+async def test_credentials_need_correct_current_password(admin):
+    r = await admin.put("/admin/credentials", json={"current_password": "wrong-pass1", "new_password": "BrandNew456"})
+    assert r.status_code == 400
+    assert (await admin.get("/admin/dashboard")).status_code == 200  # nothing changed, still signed in
+
+
+async def test_credentials_guess_attempts_are_throttled(admin):
+    for _ in range(6):
+        await admin.put("/admin/credentials", json={"current_password": "wrong-pass1", "new_password": "BrandNew456"})
+    r = await admin.put("/admin/credentials", json={"current_password": "OwnerPass123", "new_password": "BrandNew456"})
+    assert r.status_code == 429
+
+
+@pytest.mark.parametrize("body", [
+    {"current_password": "OwnerPass123"},                                        # nothing to change
+    {"current_password": "OwnerPass123", "new_password": "short1"},              # weak
+    {"current_password": "OwnerPass123", "new_password": "onlyletters"},         # no number
+    {"current_password": "OwnerPass123", "new_email": "not-an-email"},
+])
+async def test_credentials_validation(admin, body):
+    assert (await admin.put("/admin/credentials", json=body)).status_code == 422
+
+
+async def test_owner_cannot_take_a_customers_email(app, admin):
+    await register(app, email="asha@example.com")
+    r = await admin.put("/admin/credentials", json={"current_password": "OwnerPass123", "new_email": "asha@example.com"})
+    assert r.status_code == 409
+
+
+async def test_credentials_are_owner_only(customer, anon):
+    body = {"current_password": "Secret123", "new_password": "BrandNew456"}
+    assert (await customer.put("/admin/credentials", json=body)).status_code == 403
+    assert (await anon.put("/admin/credentials", json=body)).status_code == 401

@@ -3,7 +3,7 @@ from datetime import timedelta
 from typing import Annotated, Literal
 
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from pydantic import BaseModel
 from pymongo.errors import DuplicateKeyError
 
@@ -20,7 +20,8 @@ from app.schemas.commerce import (
 from app.schemas.common import Message, Page, paginate_meta
 from app.schemas.custom import CustomRequestOut, QuoteIn, RejectIn
 from app.services import custom as custom_service
-from app.schemas.user import AddressOut
+from app.schemas.user import AddressOut, AdminCredentialsIn
+from app.security import hash_password, login_throttle, verify_password
 from app.routers.orders import summary_out
 from app.services import images as image_service
 from app.services import orders as order_service
@@ -574,3 +575,33 @@ async def admin_update_settings(data: StoreSettingsIn):
         setattr(doc, k, v)
     await doc.save()
     return settings_out(doc)
+
+
+# ============================================================== owner sign-in details
+@router.put("/credentials", response_model=Message, summary="Change the owner's sign-in email and/or password")
+async def change_credentials(data: AdminCredentialsIn, request: Request, response: Response, admin: Admin):
+    """Needs the current password even though the owner is signed in (a left-open screen can't take over the shop).
+    On success every existing sign-in of this account, including the current one, stops working."""
+    key = f"owner-credentials:{admin.id}"
+    if login_throttle.is_blocked(key):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many failed attempts. Please try again in a few minutes.")
+    if not verify_password(data.current_password, admin.password_hash):
+        login_throttle.record_failure(key)
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect")
+    login_throttle.reset(key)
+
+    if data.new_email:
+        email = data.new_email.lower()
+        if email != admin.email:
+            if await User.find_one(User.email == email):
+                raise HTTPException(status.HTTP_409_CONFLICT, "That email is already used by another account")
+            admin.email = email
+    if data.new_password:
+        admin.password_hash = hash_password(data.new_password)
+    admin.token_epoch += 1
+    try:
+        await admin.save()
+    except DuplicateKeyError:
+        raise HTTPException(status.HTTP_409_CONFLICT, "That email is already used by another account")
+    response.delete_cookie(get_settings().cookie_name, path="/")
+    return Message(message="Sign-in details updated. Please sign in again.")

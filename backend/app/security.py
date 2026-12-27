@@ -42,7 +42,7 @@ def validate_password_strength(password: str) -> str:
     return password
 
 
-def create_access_token(user_id: str, role: str) -> tuple[str, str, int]:
+def create_access_token(user_id: str, role: str, epoch: int = 0) -> tuple[str, str, int]:
     """Returns (token, jti, expires_in_seconds). `role` is informational only; the API
     always re-reads the role from the database when authorising."""
     s = get_settings()
@@ -50,7 +50,7 @@ def create_access_token(user_id: str, role: str) -> tuple[str, str, int]:
     now = utcnow()
     exp = now + timedelta(minutes=s.access_token_expire_minutes)
     token = jwt.encode(
-        {"sub": user_id, "role": role, "jti": jti, "type": "access", "iat": now, "exp": exp},
+        {"sub": user_id, "role": role, "jti": jti, "ver": epoch, "type": "access", "iat": now, "exp": exp},
         s.jwt_secret,
         algorithm=s.jwt_algorithm,
     )
