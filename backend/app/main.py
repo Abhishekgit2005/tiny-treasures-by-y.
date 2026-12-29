@@ -1,13 +1,17 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pymongo.errors import DuplicateKeyError, PyMongoError
+from starlette.applications import Starlette
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.staticfiles import StaticFiles
+from starlette.types import ASGIApp
 
 from app.config import get_settings
 from app.database import close_db, init_db
@@ -89,7 +93,8 @@ def create_app(*, manage_db: bool = True) -> FastAPI:
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")
         resp.headers.setdefault("Referrer-Policy", "same-origin")
-        if request.url.path.startswith(("/auth", "/account", "/cart", "/orders", "/admin", "/custom-requests")):
+        path = request.scope["path"].removeprefix(request.scope.get("root_path", ""))
+        if path.startswith(("/auth", "/account", "/cart", "/orders", "/admin", "/custom-requests")):
             resp.headers.setdefault("Cache-Control", "no-store")
         return resp
 
@@ -134,4 +139,44 @@ def create_app(*, manage_db: bool = True) -> FastAPI:
     return app
 
 
-app = create_app()
+class SPAStaticFiles(StaticFiles):
+    """Serves the built React app. Unknown paths (e.g. /shop, /admin/login) get index.html so the
+    browser router can handle them; hashed files under /assets are cached for a year."""
+
+    async def get_response(self, path: str, scope):
+        try:
+            resp = await super().get_response(path, scope)
+            missing = resp.status_code == 404
+        except StarletteHTTPException as exc:
+            if exc.status_code != 404:
+                raise
+            missing = True
+        if missing:
+            resp = await super().get_response("index.html", scope)
+        if path.startswith("assets/"):
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif path in ("", ".", "index.html") or missing:
+            resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+def create_site() -> ASGIApp:
+    """The API on its own, or (when FRONTEND_DIST points at the built website) website + API behind one address."""
+    api = create_app()
+    dist = get_settings().frontend_dist
+    if not (dist and (Path(dist) / "index.html").is_file()):
+        return api
+
+    @asynccontextmanager
+    async def lifespan(_: Starlette):
+        async with api.router.lifespan_context(api):
+            yield
+
+    site = Starlette(lifespan=lifespan)
+    site.mount("/api", api)  # the website calls /api/...; the API itself has no prefix
+    site.mount("/", SPAStaticFiles(directory=dist, html=True))
+    log.info("Serving website from %s and API at /api", dist)
+    return site
+
+
+app = create_site()

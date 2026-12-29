@@ -27,6 +27,9 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:5173"
 
+    # Folder with the built website (frontend/dist). When set, ONE server serves the website at / and the API at /api.
+    frontend_dist: str | None = None
+
     admin_name: str = "Store Owner"
     admin_email: str | None = None
     admin_password: str | None = None

@@ -98,7 +98,10 @@ Money is stored and transferred as **integer paise**; only the UI formats it as 
 See the docstring in `backend/app/services/payments.py`. Add the method to `PaymentMethod`, implement a provider, and add a verify/webhook route that marks the payment paid. Orders already track `payment.status`, `provider_order_id` and `provider_payment_id` separately from `order.status`.
 
 ## Going to production
-- Serve the site and API on **one domain** (for example `/api` proxied to FastAPI). Build with `npm run build` and serve `frontend/dist`.
+- **One address.** The `Dockerfile` builds the website and the backend serves it: the site is at `/` and the API at `/api` (Swagger at `/api/docs`). Same address means the sign-in cookie just works, with no CORS settings. Set `FRONTEND_DIST` to a built `frontend/dist` to get the same locally.
+- **Render (free).** `render.yaml` describes the service. In Render: New > Blueprint > pick this GitHub repo, then fill in `MONGODB_URI` and the three `CLOUDINARY_*` values (they are asked for once and never stored in GitHub). `JWT_SECRET` is generated for you. Leave `ADMIN_*` empty if the owner already exists in the database. After that, every push to `main` redeploys automatically.
+- MongoDB Atlas: under Network Access allow `0.0.0.0/0` (Render's free plan has no fixed address).
+- Free Render services sleep after ~15 idle minutes; the first visit afterwards takes about a minute.
 - Set `ENVIRONMENT=production`, `COOKIE_SECURE=true`, a real `JWT_SECRET`, and your real `CORS_ORIGINS`. The app refuses to start in production without these.
 - The login throttle is in-memory per process. With several workers, add a shared limiter at the proxy.
 - Use MongoDB Atlas (or a replica set) with backups. Never commit `backend/.env`.
